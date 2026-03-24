@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Community Quest: Hero Training</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Librerías para exportar a PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap');
+        
+        :root {
+            --primary: #3b82f6;
+            --secondary: #fbbf24;
+            --success: #22c55e;
+            --error: #ef4444;
+        }
+
+        body {
+            font-family: 'Fredoka', sans-serif;
+            background: #f0f4f8;
+            color: #1e293b;
+            touch-action: manipulation;
+            user-select: none;
+        }
+
+        .screen { display: none; animation: slideIn 0.4s ease-out; flex-direction: column; align-items: center; }
+        .screen.active { display: flex; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .avatar-card {
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+            border-width: 4px;
+        }
+        .avatar-card:hover { transform: scale(1.1); }
+        .avatar-selected { border-color: var(--primary); background: #dbeafe; transform: scale(1.05); }
+
+        .img-box {
+            width: 100%;
+            height: 200px;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+            border: 4px solid white;
+            background: #e2e8f0;
+        }
+
+        .orb-container {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+            margin-top: 5px;
+            flex-wrap: wrap;
+        }
+
+        .orb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #cbd5e1;
+            transition: all 0.5s;
+        }
+        .orb-filled { background: var(--secondary); box-shadow: 0 0 8px var(--secondary); transform: scale(1.2); }
+
+        .btn-game {
+            background: var(--primary);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 2rem;
+            font-weight: 700;
+            box-shadow: 0 6px 0 #1d4ed8;
+            transition: all 0.1s;
+        }
+        .btn-game:active { transform: translateY(4px); box-shadow: 0 2px 0 #1d4ed8; }
+
+        .hint-text {
+            color: #64748b;
+            font-size: 0.9rem;
+            margin-top: 15px;
+            padding: 10px;
+            background: #f1f5f9;
+            border-radius: 10px;
+            border-left: 4px solid var(--secondary);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+
+        input::placeholder { color: #cbd5e1; }
+
+        /* Estilo específico para el PDF */
+        #certificate-to-print {
+            background: white;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="game-container" class="max-w-md w-full bg-white rounded-[3rem] shadow-2xl relative overflow-hidden border-[12px] border-white">
+        
+        <!-- Progress Header -->
+        <div id="game-header" class="hidden p-6 pb-2 flex justify-between items-start">
+            <div class="flex items-center gap-3">
+                <div id="current-avatar-display" class="text-4xl bg-blue-50 p-2 rounded-2xl">👤</div>
+                <div>
+                    <div class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Energy Level</div>
+                    <div class="orb-container" id="orb-display"></div>
+                </div>
+            </div>
+            <div class="text-right">
+                <div id="score-display" class="text-2xl font-bold text-blue-600">0</div>
+                <div class="text-[10px] text-gray-400 font-bold uppercase">Points</div>
+            </div>
+        </div>
+
+        <div id="content-area" class="p-8 text-center min-h-[520px] flex flex-col justify-center">
+            
+            <!-- 1. AVATAR SELECTION -->
+            <div id="screen-avatar" class="screen active space-y-6">
+                <h1 class="text-3xl font-bold text-blue-600 leading-tight">Choose your Community Hero!</h1>
+                <div class="grid grid-cols-3 gap-4 w-full">
+                    <div onclick="selectAvatar('🦁', this)" class="avatar-card p-4 border-gray-100 rounded-3xl text-4xl bg-gray-50">🦁</div>
+                    <div onclick="selectAvatar('🐼', this)" class="avatar-card p-4 border-gray-100 rounded-3xl text-4xl bg-gray-50">🐼</div>
+                    <div onclick="selectAvatar('🤖', this)" class="avatar-card p-4 border-gray-100 rounded-3xl text-4xl bg-gray-50">🤖</div>
+                </div>
+                <button onclick="goToWelcome()" class="btn-game w-full mt-4">CONFIRM 🚀</button>
+            </div>
+
+            <!-- 2. STORY WELCOME -->
+            <div id="screen-welcome" class="screen space-y-6">
+                <h1 class="text-4xl font-bold text-blue-700">Hello, Hero!</h1>
+                <p class="text-lg text-gray-600">Our community needs energy! Learn about our world to collect <b>Energy Orbs</b> and save the city.</p>
+                <div class="img-box">
+                    <img src="https://images.unsplash.com/photo-1519452635265-7b1fbfd1e4e0?auto=format&fit=crop&q=80&w=800" 
+                         onerror="this.src='https://images.unsplash.com/photo-1516733968668-dbdce39c46ef?auto=format&fit=crop&q=80&w=800'"
+                         class="w-full h-full object-cover" 
+                         alt="Happy Community">
+                </div>
+                <button onclick="startMission()" class="btn-game w-full">ACCEPT MISSION! 🎒</button>
+            </div>
+
+            <!-- 3. MISSIONS -->
+            <div id="screen-mission" class="screen w-full">
+                <div class="img-box mb-6"><img id="mission-img" src="" class="w-full h-full object-cover"></div>
+                <h2 id="mission-title" class="text-2xl font-bold text-blue-600 mb-2">Title</h2>
+                <p id="mission-text" class="text-gray-600 mb-8 leading-snug">Text...</p>
+                <button onclick="nextStep()" class="btn-game w-full">I GOT IT! ✨</button>
+            </div>
+
+            <div id="screen-challenge" class="screen w-full">
+                <div class="mb-4 flex justify-center"><span class="bg-yellow-100 text-yellow-700 px-3 py-1 rounded-full text-xs font-bold uppercase">Energy Challenge</span></div>
+                <h3 class="text-xl font-bold text-gray-800 mb-6" id="challenge-q">Question</h3>
+                <div id="challenge-options" class="grid gap-3 w-full"></div>
+                <p id="challenge-hint" class="hint-text hidden">💡 Hint...</p>
+            </div>
+
+            <!-- 4. NAME INPUT (BEFORE REWARD) -->
+            <div id="screen-name" class="screen w-full space-y-6">
+                <div class="text-6xl">📝</div>
+                <h2 class="text-2xl font-bold text-blue-600">Mission Accomplished!</h2>
+                <p class="text-gray-600">Enter your name to receive your Hero Certificate:</p>
+                <input type="text" id="user-name-input" placeholder="Your Name Here" class="w-full p-4 border-4 border-blue-100 rounded-2xl text-center text-xl font-bold focus:border-blue-300 outline-none">
+                <button onclick="generateCertificate()" class="btn-game w-full">GET CERTIFICATE 🏆</button>
+            </div>
+
+            <!-- 5. FINAL REWARD -->
+            <div id="screen-reward" class="screen w-full py-4">
+                <!-- Contenedor del certificado que se convertirá a imagen/PDF -->
+                <div id="certificate-to-print" class="p-8 bg-white border-[10px] border-yellow-400 rounded-3xl shadow-inner relative w-full">
+                    <div class="text-yellow-500 text-6xl mb-4 text-center">🏆</div>
+                    <!-- Título y subtítulo solicitados -->
+                    <h1 class="text-4xl font-black text-blue-900 uppercase tracking-widest text-center leading-none">FOOTPRINTS</h1>
+                    <h2 class="text-xl font-bold text-blue-500 uppercase tracking-[0.3em] text-center mb-4">COMMUNITY</h2>
+                    
+                    <div class="h-px bg-gray-200 w-full my-4"></div>
+                    
+                    <h3 class="text-lg font-bold text-gray-400 uppercase tracking-tighter text-center">Master Hero</h3>
+                    <p id="cert-name" class="text-2xl font-black text-gray-800 mt-2 text-center">Hero Name</p>
+                    
+                    <div class="mt-4 p-2 bg-blue-50 rounded-xl text-center">
+                        <p class="text-sm font-bold text-blue-600 uppercase">Final Grade</p>
+                        <p id="cert-grade" class="text-2xl font-black text-blue-800">0 / 0</p>
+                    </div>
+                    
+                    <div class="mt-6 pt-4 border-t-2 border-dashed border-gray-200 text-center">
+                        <p class="text-[10px] font-bold text-blue-400 uppercase">Hero Signature</p>
+                        <div id="hero-sig" class="text-2xl font-bold text-gray-800 italic mt-1"></div>
+                    </div>
+                </div>
+                
+                <div class="w-full space-y-3 mt-6">
+                    <button onclick="downloadPDF()" class="btn-game w-full bg-green-600 shadow-green-800 hover:bg-green-500">DOWNLOAD PDF 📥</button>
+                    <button onclick="location.reload()" class="w-full font-bold text-blue-500 underline decoration-2 underline-offset-4">PLAY AGAIN</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const apiKey = ""; 
+        let userAvatar = "👤";
+        let score = 0;
+        let missionIndex = 0;
+        let attempts = 0;
+        let firstTryCorrect = 0;
+        let totalQuestions = 0;
+
+        const content = [
+            {
+                type: 'lesson',
+                title: "What is a Community?",
+                text: "A community is a place where people live, work, and have fun together. It is our home base!",
+                img: "https://images.unsplash.com/photo-1449824913935-59a10b8d2000?auto=format&fit=crop&q=80&w=800",
+                voice: "What is a community? A community is a place where people live, work and have fun together."
+            },
+            {
+                type: 'challenge',
+                q: "What three things do people do together in a community?",
+                options: ["Live, work and have fun", "Sleep, scream and run", "Only work very hard"],
+                correct: 0,
+                hint: "Remember: It's where we live and have a good time with friends.",
+                voice: "What three things do people do together in a community?"
+            },
+            {
+                type: 'lesson',
+                title: "The Location",
+                text: "Location is the exact place where people decide to settle down and build their homes.",
+                img: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&q=80&w=800",
+                voice: "Location is the place where people settle."
+            },
+            {
+                type: 'lesson',
+                title: "Natural Resources",
+                text: "These are things from nature that we use. Examples: sun, wind, water, animals, and soil.",
+                img: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&q=80&w=800",
+                voice: "A natural resource is something found in nature that is useful to people."
+            },
+            {
+                type: 'challenge',
+                q: "Which of these is a natural resource?",
+                options: ["A tablet", "Water", "A shoe"],
+                correct: 1,
+                hint: "Look for something that comes from the earth or sky, not a factory.",
+                voice: "Which of these is a natural resource?"
+            },
+            {
+                type: 'lesson',
+                title: "What are Minerals?",
+                text: "Minerals are resources that do NOT come from animals or plants. Like coal, iron, gold, and silver.",
+                img: "https://images.unsplash.com/photo-1615147342761-9238e15d8b96?auto=format&fit=crop&q=80&w=800",
+                voice: "A mineral is a resource that does not come from an animal or a plant."
+            },
+            {
+                type: 'lesson',
+                title: "Regions and Culture",
+                text: "A region is an area with common features. Culture is the way of life of a group of people.",
+                img: "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&q=80&w=800",
+                voice: "A region is an area with common features. Culture is the way of life of a group of people."
+            },
+            {
+                type: 'challenge',
+                q: "What is Culture?",
+                options: ["A type of food", "The way of life of a group", "An old building"],
+                correct: 1,
+                hint: "It includes music, traditions, and the way people act.",
+                voice: "What is culture?"
+            },
+            {
+                type: 'lesson',
+                title: "Important Jobs",
+                text: "Communities have many jobs: doctors, police, teachers, carpenters, nurses, and vets.",
+                img: "https://images.unsplash.com/photo-1491438590914-bc09fcaaf77a?auto=format&fit=crop&q=80&w=800",
+                voice: "Some people in communities have jobs like doctors, police, and teachers."
+            },
+            {
+                type: 'lesson',
+                title: "Change Over Time",
+                text: "Communities change. A small town can grow and become a big city over many years.",
+                img: "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&q=80&w=800",
+                voice: "Communities change over time. A small town could grow into a big city."
+            },
+            {
+                type: 'challenge',
+                q: "If many people move to a small town, what happens?",
+                options: ["It stays the same", "It becomes a big city", "It disappears"],
+                correct: 1,
+                hint: "More people means more houses, more jobs, and more movement.",
+                voice: "If many people move to a small town, what happens?"
+            }
+        ];
+
+        totalQuestions = content.filter(i => i.type === 'challenge').length;
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'en-US';
+            msg.rate = 0.9;
+            window.speechSynthesis.speak(msg);
+        }
+
+        function playSound(type) {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            if(type === 'success') {
+                oscillator.frequency.setValueAtTime(523, audioCtx.currentTime); 
+                oscillator.frequency.exponentialRampToValueAtTime(1046, audioCtx.currentTime + 0.2); 
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            } else {
+                oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+                oscillator.frequency.linearRampToValueAtTime(50, audioCtx.currentTime + 0.2);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            }
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.3);
+        }
+
+        function show(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+        }
+
+        function selectAvatar(emoji, el) {
+            userAvatar = emoji;
+            document.querySelectorAll('.avatar-card').forEach(c => c.classList.remove('avatar-selected'));
+            el.classList.add('avatar-selected');
+        }
+
+        function goToWelcome() {
+            document.getElementById('current-avatar-display').innerText = userAvatar;
+            document.getElementById('hero-sig').innerText = userAvatar + " Protector";
+            show('screen-welcome');
+            speak("Welcome Hero! Let's save the community!");
+        }
+
+        function startMission() {
+            document.getElementById('game-header').classList.remove('hidden');
+            initOrbs();
+            renderStep();
+        }
+
+        function initOrbs() {
+            const container = document.getElementById('orb-display');
+            container.innerHTML = '';
+            content.forEach(() => {
+                const orb = document.createElement('div');
+                orb.className = 'orb';
+                container.appendChild(orb);
+            });
+        }
+
+        function renderStep() {
+            const step = content[missionIndex];
+            attempts = 0;
+            document.getElementById('challenge-hint').classList.add('hidden');
+
+            if (step.type === 'lesson') {
+                show('screen-mission');
+                document.getElementById('mission-title').innerText = step.title;
+                document.getElementById('mission-text').innerText = step.text;
+                document.getElementById('mission-img').src = step.img;
+                speak(step.voice);
+            } else {
+                show('screen-challenge');
+                document.getElementById('challenge-q').innerText = step.q;
+                const optContainer = document.getElementById('challenge-options');
+                optContainer.innerHTML = '';
+                
+                const indexedOptions = step.options.map((opt, i) => ({ text: opt, originalIndex: i }));
+                const shuffled = indexedOptions.sort(() => Math.random() - 0.5);
+
+                shuffled.forEach((item) => {
+                    const btn = document.createElement('button');
+                    btn.className = "p-4 bg-gray-50 border-2 border-gray-100 rounded-2xl font-bold hover:border-blue-300 active:bg-blue-50 transition-all text-left flex justify-between items-center";
+                    btn.innerHTML = `<span>${item.text}</span> <span class="text-blue-200">→</span>`;
+                    btn.onclick = () => checkAnswer(item.originalIndex);
+                    optContainer.appendChild(btn);
+                });
+                speak(step.voice);
+            }
+        }
+
+        function checkAnswer(idx) {
+            const step = content[missionIndex];
+            if (idx === step.correct) {
+                playSound('success');
+                confetti({ particleCount: 40, spread: 50, origin: { y: 0.8 }, colors: ['#fbbf24', '#3b82f6'] });
+                
+                if (attempts === 0) {
+                    firstTryCorrect++;
+                }
+
+                score += 100 + (attempts === 0 ? 50 : 0);
+                updateProgress();
+                nextStep();
+            } else {
+                attempts++;
+                playSound('error');
+                speak("Try again! Here is a hint.");
+                if(attempts >= 1) {
+                    const hintEl = document.getElementById('challenge-hint');
+                    hintEl.innerText = "💡 " + step.hint;
+                    hintEl.classList.remove('hidden');
+                }
+            }
+        }
+
+        function updateProgress() {
+            document.getElementById('score-display').innerText = score;
+            const orbs = document.querySelectorAll('.orb');
+            if(orbs[missionIndex]) orbs[missionIndex].classList.add('orb-filled');
+        }
+
+        function nextStep() {
+            missionIndex++;
+            if (missionIndex < content.length) {
+                setTimeout(renderStep, 600);
+            } else {
+                setTimeout(() => {
+                    show('screen-name');
+                    speak("Great job! Please enter your name for the certificate.");
+                }, 600);
+            }
+        }
+
+        function generateCertificate() {
+            const name = document.getElementById('user-name-input').value.trim() || "Hero";
+            document.getElementById('cert-name').innerText = name;
+            document.getElementById('cert-grade').innerText = `${firstTryCorrect} / ${totalQuestions}`;
+            
+            show('screen-reward');
+            speak(`Congratulations ${name}! You collected all the energy orbs. Your final grade is ${firstTryCorrect} out of ${totalQuestions}. The city is safe!`);
+            confetti({ particleCount: 200, spread: 120, origin: { y: 0.6 } });
+        }
+
+        async function downloadPDF() {
+            const { jsPDF } = window.jspdf;
+            const element = document.getElementById('certificate-to-print');
+            const name = document.getElementById('cert-name').innerText;
+
+            try {
+                // Capturamos el elemento del certificado como canvas
+                const canvas = await html2canvas(element, {
+                    scale: 2, // Mejor resolución
+                    backgroundColor: "#ffffff",
+                    useCORS: true
+                });
+                
+                const imgData = canvas.toDataURL('image/png');
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                
+                // Calculamos dimensiones para centrar en el PDF
+                const imgProps = pdf.getImageProperties(imgData);
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+                
+                pdf.addImage(imgData, 'PNG', 0, 10, pdfWidth, pdfHeight);
+                pdf.save(`Hero_Certificate_${name.replace(/\s+/g, '_')}.pdf`);
+            } catch (error) {
+                console.error("PDF Generation failed", error);
+            }
+        }
+    </script>
+</body>
+</html>
